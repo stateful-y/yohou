@@ -9,6 +9,7 @@ import importlib.util
 if importlib.util.find_spec("polars") is None:
     raise ImportError("polars.testing is required for yohou.testing module. Install with: uv sync --group tests")
 
+from sklearn import config_context, get_config
 from sklearn.utils.metadata_routing import MetadataRequest, MetadataRouter
 
 from .metadata_routing import assert_request_is_empty
@@ -38,7 +39,15 @@ def check_metadata_routing_default_request(estimator_fitted) -> None:
     """
     # Routing is always enabled in Yohou - no check needed
 
-    router = estimator_fitted.get_metadata_routing()
+    # scikit-learn 1.10 auto-requests some metadata (``sample_weight``) on consumers
+    # nested in a router. Those are scikit-learn's defaults, not requests Yohou sets,
+    # so build the routing with auto-requests off where the option exists.
+    if "enable_metadata_auto_requests" in get_config():
+        no_auto_requests: dict[str, bool] = {"enable_metadata_auto_requests": False}
+        with config_context(**no_auto_requests):
+            router = estimator_fitted.get_metadata_routing()
+    else:
+        router = estimator_fitted.get_metadata_routing()
     assert isinstance(router, MetadataRouter | MetadataRequest), (
         f"Expected MetadataRouter or MetadataRequest, got {type(router)}"
     )
