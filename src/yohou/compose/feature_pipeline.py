@@ -1064,6 +1064,11 @@ class FeaturePipeline(BaseActualTransformer, _BaseComposition):
             routing information.
         """
         router = MetadataRouter(owner=self.__class__.__name__)
+        # scikit-learn >= 1.10 routes fit metadata to callbacks, and Pipeline._fit
+        # (borrowed in ``_fit``) reads that route from routed_params["callback"].
+        add_callback_routing = getattr(sklearn_Pipeline, "_add_callback_routing", None)
+        if add_callback_routing is not None:
+            add_callback_routing(self, router, callers=("fit", "fit_transform"))
 
         # first we add all steps except the last one
         for _, name, trans in self._iter(with_final=False, filter_passthrough=True):
