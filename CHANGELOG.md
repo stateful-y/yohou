@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.1.0-alpha.14] - 2026-12-21
+
+This **minor release** includes 18 commits.
+
+
+### Features
+- Add matched_step alignment to weight each reduction step by its own target time  ([#304](https://github.com/stateful-y/yohou/pull/304)) by @gtauzin
+- Rename LinearDecayWeighter's max_steps parameter to window_size  ([#306](https://github.com/stateful-y/yohou/pull/306)) by @gtauzin
+- Add calendar segmenters, SegmentWeighter and segment-aware outlier handlers  ([#305](https://github.com/stateful-y/yohou/pull/305)) by @gtauzin
+- Remove the max_steps alias, so passing it to LinearDecayWeighter raises TypeError  ([#309](https://github.com/stateful-y/yohou/pull/309)) by @gtauzin
+
+### Bug Fixes
+- Align training_stride with the series' last row for any forecasting horizon  ([#241](https://github.com/stateful-y/yohou/pull/241)) by @gtauzin
+- Support polars 2 and joblib 1.6, and require scikit-learn 1.9 or later  ([#269](https://github.com/stateful-y/yohou/pull/269)) by @gtauzin
+- Add a security report link to the issue chooser and harden CI workflows (template v0.44.1)  ([#270](https://github.com/stateful-y/yohou/pull/270)) by @gtauzin
+- Stop Renovate auto-merge when main requires no status checks (template v0.45.1)  ([#279](https://github.com/stateful-y/yohou/pull/279)) by @gtauzin
+- Enable Renovate auto-merge as the GitHub App so follow-up workflows run (template v0.45.2)  ([#284](https://github.com/stateful-y/yohou/pull/284)) by @gtauzin
+- Pin ty and silence its new attribute-override check on BaseForecaster  ([#290](https://github.com/stateful-y/yohou/pull/290)) by @gtauzin
+- Pin the Python version of every nox session (template v0.45.4)  ([#297](https://github.com/stateful-y/yohou/pull/297)) by @gtauzin
+- Pin the lint tools exactly so lockfile refreshes cannot change them (template v0.45.5)  ([#345](https://github.com/stateful-y/yohou/pull/345)) by @gtauzin
+
+### Documentation
+- Correct the contributing guide's account of the max_steps deprecation  ([#310](https://github.com/stateful-y/yohou/pull/310)) by @gtauzin
+
+### Miscellaneous Tasks
+- Enable the stateful-y skills plugin and use the template's new name, stateful-y-devkit  ([#390](https://github.com/stateful-y/yohou/pull/390)) by @gtauzin
+
+### Security
+- Update urllib3 to 2.8.0 in the lockfile to patch security advisories  ([#248](https://github.com/stateful-y/yohou/pull/248)) by @gtauzin
+- Sign GitHub Release files with Sigstore (template v0.45.0)  ([#273](https://github.com/stateful-y/yohou/pull/273)) by @gtauzin
+- Stop CI checkout steps leaving the job token in .git/config (template v0.47.0)  ([#391](https://github.com/stateful-y/yohou/pull/391)) by @gtauzin
+
+### Build
+- Let SETUPTOOLS_SCM_PRETEND_VERSION_FOR_YOHOU set the version of builds without git history  ([#242](https://github.com/stateful-y/yohou/pull/242)) by @gtauzin
+
+### Contributors
+
+Thanks to all contributors for this release:
+- @gtauzin
+
 ## [0.1.0-alpha.13] - 2026-09-22
 
 This **minor release** includes 17 commits.
