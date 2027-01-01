@@ -1,5 +1,6 @@
 """Panel (multi-series) forecaster mixin for type-safe operations."""
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -53,6 +54,7 @@ class BasePanelForecaster:
     local_X_forecast_schema_: dict[str, pl.DataType] | None
     shared_X_forecast_schema_: dict[str, pl.DataType] | None
     observation_horizon: int
+    _memory_rows: Callable[[int], int]
     observed_time_: dict[str, datetime]
     interval_: str
 
@@ -891,16 +893,15 @@ class BasePanelForecaster:
         for panel_group_name in groups:
             y_group = y[panel_group_name]
 
-            if self.observation_horizon > 0 and self.observation_horizon > len(y_group):
+            memory_rows = self._memory_rows(len(y_group))
+            if memory_rows > len(y_group):
                 raise ValueError(
                     f"Not enough data to set observed y for group '{panel_group_name}': "
-                    f"observation_horizon={self.observation_horizon} but the group has {len(y_group)} rows."
+                    f"observation_horizon={memory_rows} but the group has {len(y_group)} rows."
                 )
 
             self.observed_time_[panel_group_name] = y_group["time"][-1]
-            y_observed[panel_group_name] = (
-                y_group[-self.observation_horizon :] if self.observation_horizon > 0 else None
-            )
+            y_observed[panel_group_name] = y_group[-memory_rows:] if memory_rows > 0 else None
 
             # Store X_t_observed for this group
             if X_t_observed is not None and X_t is not None:

@@ -429,8 +429,8 @@ class SegmentProfileForecaster(BasePointForecaster):
     ----------
     segmenter : BaseSegmenter or None, default=None
         Segmenter that labels each timestamp. ``None`` puts every row in one
-        segment, so every forecast is the pooled statistic (a mean or median
-        forecaster).
+        segment, so every forecast is the statistic of all remembered values, or
+        of the ``n_recent`` most recent ones when ``n_recent`` is set.
     method : {"mean", "median"}, default="mean"
         Statistic of each label's values.
     n_recent : int or None, default=None
@@ -472,6 +472,10 @@ class SegmentProfileForecaster(BasePointForecaster):
     There is no ``target_transformer``: the memory holds untransformed values. To
     remove a trend first, use the forecaster as a component of a
     [`DecompositionPipeline`][yohou.compose.decomposition_pipeline.DecompositionPipeline].
+    With ``window_size=None``, ``observation_horizon`` is 1, so the pipeline computes
+    the earliest in-sample residuals from a nearly empty memory and they can be large.
+    An integer ``window_size`` avoids this: the first ``window_size`` rows then get no
+    residual.
 
     See Also
     --------
@@ -539,19 +543,13 @@ class SegmentProfileForecaster(BasePointForecaster):
 
     @property
     def _observation_horizon(self) -> int:
-        """Memory cap: ``window_size``, or the training length when it is None.
+        """Rows needed before predicting: ``window_size``, or 1 when it is None."""
+        return 1 if self.window_size is None else self.window_size
 
-        During a memory update the cap is lowered to the rows available, so a short
-        ``rewind`` keeps what it is given instead of raising.
-        """
-        cap = self.window_size if self.window_size is not None else getattr(self, "_training_rows", 0)
-        rows_in_update = getattr(self, "_rows_in_update", None)
-        return cap if rows_in_update is None else min(cap, rows_in_update)
-
-    @_observation_horizon.setter
-    def _observation_horizon(self, value: int) -> None:
-        """Store the training length, the cap used when ``window_size`` is None."""
-        self._training_rows = value
+    def _memory_rows(self, n_available: int) -> int:
+        """Keep up to ``window_size`` rows, or the training length when it is None."""
+        cap = self._training_rows if self.window_size is None else self.window_size
+        return min(cap, n_available)
 
     def fit(
         self,
@@ -592,7 +590,7 @@ class SegmentProfileForecaster(BasePointForecaster):
 
         """
         # The cap must be known before the base fit fills the memory in _pre_fit.
-        self._observation_horizon = len(y)
+        self._training_rows = len(y)
         return super().fit(
             y,
             X_actual=X_actual,
@@ -601,30 +599,6 @@ class SegmentProfileForecaster(BasePointForecaster):
             X_forecast=X_forecast,
             **params,
         )
-
-    def _update_y_X_t_observed_standard(
-        self,
-        y: pl.DataFrame,
-        X_t: pl.DataFrame | None,
-        observation_horizon: int,
-    ) -> None:
-        """Update the memory, keeping at most the rows given."""
-        super()._update_y_X_t_observed_standard(y, X_t, min(observation_horizon, len(y)))
-
-    def _update_y_X_t_observed_from_dicts(
-        self,
-        y: dict[str, pl.DataFrame],
-        X_t: dict[str, pl.DataFrame] | None,
-        groups: list[str],
-    ) -> None:
-        """Update the panel memory, keeping at most the rows given per group."""
-        # The base method reads self.observation_horizon itself, so the cap is
-        # lowered for the duration of the update.
-        self._rows_in_update = min(len(y[group]) for group in groups)
-        try:
-            super()._update_y_X_t_observed_from_dicts(y, X_t, groups)
-        finally:
-            del self._rows_in_update
 
     def _fit(
         self,

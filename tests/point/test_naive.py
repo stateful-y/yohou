@@ -557,7 +557,7 @@ class TestSegmentProfileForecaster:
         y = _frame(datetime(2024, 1, 1), _HOUR, {"value": [0.0] * 100 + [10.0] * 24})
         forecaster = SegmentProfileForecaster().fit(y[:100], forecasting_horizon=1)
         forecaster.observe(y[100:])
-        assert forecaster.observation_horizon == 100
+        assert forecaster.observation_horizon == 1
         assert forecaster.predict()["value"][0] == pytest.approx(24 * 10.0 / 100)
 
     def test_window_larger_than_training_data(self):
@@ -575,6 +575,18 @@ class TestSegmentProfileForecaster:
         assert forecaster.predict()["value"].to_list() == [3.0] * 3
         forecaster.observe(y[110:])
         assert forecaster.predict()["value"][0] == pytest.approx((10 * 3.0 + 24 * 9.0) / 34)
+
+    @pytest.mark.parametrize("columns", [["value"], ["a__value", "b__value"]])
+    def test_integer_window_short_rewind(self, columns):
+        """With window_size=24, a 10-row rewind keeps 10 rows and observing refills to 24."""
+        values = [0.0] * 48 + [3.0] * 10 + [9.0] * 20
+        y = _frame(datetime(2024, 1, 1), _HOUR, dict.fromkeys(columns, values))
+        forecaster = SegmentProfileForecaster(window_size=24).fit(y[:48], forecasting_horizon=1)
+        assert forecaster.observation_horizon == 24
+        forecaster.rewind(y[48:58])
+        assert forecaster.predict()[columns[0]][0] == 3.0
+        forecaster.observe(y[58:])
+        assert forecaster.predict()[columns[0]][0] == pytest.approx((4 * 3.0 + 20 * 9.0) / 24)
 
     def test_outside_the_segment(self):
         """A 03:00 step outside business hours takes the mean of all remembered values."""
@@ -684,6 +696,9 @@ class TestSegmentProfileForecaster:
         y_pred = forecaster.fit(hourly_panel, forecasting_horizon=24).predict()
         assert y_pred["a__value"].to_list() == [float(h) for h in range(24)]
         assert y_pred["b__value"].to_list() == [10.0 * h for h in range(24)]
+        y_pred_b = forecaster.predict(groups=["b"])
+        assert y_pred_b.columns == ["vintage_time", "time", "b__value"]
+        assert y_pred_b["b__value"].to_list() == [10.0 * h for h in range(24)]
 
     def test_panel_multivariate_equals_global(self, hourly_panel):
         """The multivariate strategy gives the same forecasts as the global one."""
@@ -731,4 +746,42 @@ class TestSegmentProfileForecaster:
         y_pred = pipeline.predict()
         np.testing.assert_allclose(y_pred["value"].to_numpy(), truth[24 * 13 :], atol=0.5)
         y_next = pipeline.observe_predict(y[24 * 13 : 24 * 13 + 1])
-        assert y_next["value"].null_count() == 0
+        overlap = y_next.join(y, on="time", suffix="_true")
+        assert len(overlap) >= 24
+        np.testing.assert_allclose(overlap["value"].to_numpy(), overlap["value_true"].to_numpy(), atol=0.5)
+
+    @pytest.mark.parametrize("columns", [["value"], ["a__value", "b__value"]])
+    @pytest.mark.parametrize("with_trend", [False, True])
+    def test_decomposition_pipeline_before_another_component(self, columns, with_trend):
+        """The default memory leaves residuals for the component after it, first or in the middle."""
+        hours = [float(h % 24) for h in range(24 * 10)]
+        y = _frame(datetime(2024, 1, 1), _HOUR, dict.fromkeys(columns, hours))
+        forecasters = [
+            ("profile", SegmentProfileForecaster(CalendarSegmenter("hour"))),
+            ("remainder", SeasonalNaive(seasonality=24)),
+        ]
+        if with_trend:
+            forecasters.insert(0, ("trend", PolynomialTrendForecaster(degree=1)))
+        pipeline = DecompositionPipeline(forecasters, store_residuals=True)
+        pipeline.fit(y[: 24 * 8], forecasting_horizon=24)
+        assert len(pipeline.residuals_["profile"]) == 24 * 8 - 1
+
+        expected = y[24 * 8 : 24 * 9].select(columns).to_numpy()
+        np.testing.assert_allclose(pipeline.predict().select(columns).to_numpy(), expected, atol=0.5)
+        pipeline.observe(y[24 * 8 : 24 * 9])
+        np.testing.assert_allclose(pipeline.predict().select(columns).to_numpy(), expected, atol=0.5)
+        pipeline.rewind(y[24 * 2 :])
+        np.testing.assert_allclose(pipeline.predict().select(columns).to_numpy(), expected, atol=0.5)
+
+    def test_integer_window_gives_residuals_from_a_full_memory(self):
+        """With window_size=48 the first 48 rows get no residual and the rest are exact."""
+        y = _frame(datetime(2024, 1, 1), _HOUR, {"value": [float(h % 24) for h in range(24 * 8)]})
+        pipeline = DecompositionPipeline(
+            [
+                ("profile", SegmentProfileForecaster(CalendarSegmenter("hour"), window_size=48)),
+                ("remainder", SeasonalNaive(seasonality=24)),
+            ],
+            store_residuals=True,
+        )
+        residuals = pipeline.fit(y, forecasting_horizon=24).residuals_["profile"]
+        assert residuals["value"].to_list() == [0.0] * (24 * 6)

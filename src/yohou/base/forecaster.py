@@ -293,6 +293,25 @@ class BaseForecaster(  # ty: ignore[invalid-attribute-override]
         self_observation_horizon = self._observation_horizon
         return max(self_observation_horizon, target_observation_horizon, feature_observation_horizon)
 
+    def _memory_rows(self, n_available: int) -> int:  # ty: ignore[invalid-mutable-override]
+        """Return the number of most recent rows a memory update keeps.
+
+        Subclasses can override this to remember more rows than
+        ``observation_horizon``, or to accept fewer.
+
+        Parameters
+        ----------
+        n_available : int
+            Number of rows available to the update.
+
+        Returns
+        -------
+        int
+            Number of rows to keep. The update raises when it exceeds ``n_available``.
+
+        """
+        return self.observation_horizon
+
     def _fit_forecast_transformer(
         self,
         X_forecast: pl.DataFrame | None,
