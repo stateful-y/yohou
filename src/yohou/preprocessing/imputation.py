@@ -750,7 +750,7 @@ class SegmentImputer(BaseActualTransformer):
     segment_fill_values_ : dict
         Column name mapped to a dict from label to the value used to fill that
         label, after the pooled fallback. Struct labels are keyed by tuples of their
-        field values. Empty when ``segmenter`` is None.
+        field values. Each inner dict is empty when ``segmenter`` is None.
 
     Notes
     -----

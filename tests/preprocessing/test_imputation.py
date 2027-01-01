@@ -19,7 +19,7 @@ from yohou.preprocessing import (
     SimpleTimeImputer,
     TransformedSpaceKNNImputer,
 )
-from yohou.segmenting import CalendarSegmenter
+from yohou.segmenting import CalendarSegmenter, UnionSegmenter
 from yohou.testing import _yield_yohou_transformer_checks
 
 # Inverse transform checks to skip for sklearn imputers.
@@ -511,6 +511,30 @@ class TestSegmentImputer:
         out = imputer.transform(june)
         assert out["value"][0] == pytest.approx(winter["value"].mean())
 
+    def test_label_with_no_finite_value_at_fit(self):
+        """A label whose fit values are all missing is recorded and filled with the pooled statistic."""
+        values = [float(h) if h != 3 else None for _ in range(2) for h in range(24)]
+        imputer = SegmentImputer(CalendarSegmenter("hour"))
+        out = imputer.fit_transform(_hourly(datetime(2024, 1, 1), values))
+        pooled = np.mean([v for v in values if v is not None])
+        assert out["value"][3] == pytest.approx(pooled)
+        assert imputer.segment_fill_values_["value"][3] == pytest.approx(pooled)
+
+    def test_composite_segmenter(self):
+        """Struct labels fill from their own segment and are keyed by tuples of field values."""
+        # Friday 2024-01-05 to Monday 2024-01-08: weekend values are 100 higher.
+        values = [float(h % 24) + (100.0 if 24 <= h < 72 else 0.0) for h in range(96)]
+        values[27], values[75] = None, None  # 03:00 on Saturday and on Monday
+        segmenter = UnionSegmenter([
+            ("hour", CalendarSegmenter("hour")),
+            ("weekend", CalendarSegmenter("is_weekend", values=[1])),
+        ])
+        imputer = SegmentImputer(segmenter)
+        out = imputer.fit_transform(_hourly(datetime(2024, 1, 5), values))
+        assert (out["value"][27], out["value"][75]) == (103.0, 3.0)
+        assert imputer.segment_fill_values_["value"][(3, 1)] == 103.0
+        assert imputer.segment_fill_values_["value"][(3, None)] == 3.0
+
     def test_no_segmenter(self):
         """Without a segmenter every missing value takes the column mean of the fit data."""
         values = [1.0, None, 3.0, float("nan"), 5.0]
@@ -556,6 +580,15 @@ class TestSegmentImputer:
         out = SegmentImputer().fit_transform(X)
         assert out.schema["full"] == pl.Float64
         assert out.schema["gappy"] == pl.Float64
+
+    def test_boolean_gap_filled_with_fraction_of_true(self):
+        """A boolean gap takes the fraction of True values in its segment."""
+        X = pl.DataFrame({
+            "time": [datetime(2024, 1, 1) + timedelta(hours=12 * i) for i in range(10)],
+            "flag": [True, False, True, False, False, False, True, False, None, None],
+        })
+        out = SegmentImputer(CalendarSegmenter("hour")).fit_transform(X)
+        assert out["flag"].to_list()[-2:] == [0.75, 0.0]
 
     def test_chunked_transform(self):
         """Transforming in two consecutive chunks equals transforming whole."""
