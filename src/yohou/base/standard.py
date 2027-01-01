@@ -53,6 +53,12 @@ class BaseStandardForecaster:
     observed_time_: datetime
     interval_: str
 
+    if TYPE_CHECKING:
+
+        def _memory_rows(self, n_available: int) -> int:
+            """Return the number of rows a memory update keeps."""
+            ...
+
     def _set_input_attributes_standard(self, y: pl.DataFrame, X_actual: pl.DataFrame | None) -> None:
         """Set input attributes for standard (non-panel) data.
 
@@ -310,7 +316,7 @@ class BaseStandardForecaster:
             self._X_forecast_schema_ = None
 
         self._set_transformed_attributes_standard(y_t, X_t)
-        self._update_y_X_t_observed_standard(y, X_t, self.observation_horizon)
+        self._update_y_X_t_observed_standard(y, X_t, self._memory_rows(len(y)))
 
         return y_t, X_t
 
@@ -349,7 +355,7 @@ class BaseStandardForecaster:
             self.target_as_feature,
         )
 
-        self._update_y_X_t_observed_standard(y, X_t, self.observation_horizon)
+        self._update_y_X_t_observed_standard(y, X_t, self._memory_rows(len(y)))
 
         # Re-derive step columns and append to single-row _X_t_observed
         self._inject_step_columns_after_update(X_future, X_forecast)
@@ -450,7 +456,7 @@ class BaseStandardForecaster:
             y_updated = pl.concat([self._y_observed, y], how="vertical")
 
         # Update observed state using full history (tail)
-        self._update_y_X_t_observed_standard(y_updated, X_t_updated, self.observation_horizon)
+        self._update_y_X_t_observed_standard(y_updated, X_t_updated, self._memory_rows(len(y_updated)))
 
         # Re-derive step columns and append to single-row _X_t_observed
         self._inject_step_columns_after_update(X_future, X_forecast)
@@ -564,7 +570,7 @@ class BaseStandardForecaster:
         elif X_t_updated is None and X_step_precomputed is not None:
             X_t_updated = X_step_precomputed.select(~cs.by_name("time"))
 
-        self._update_y_X_t_observed_standard(y_updated, X_t_updated, self.observation_horizon)
+        self._update_y_X_t_observed_standard(y_updated, X_t_updated, self._memory_rows(len(y_updated)))
 
     def _add_time_columns_standard(self, y_pred: pl.DataFrame) -> pl.DataFrame:
         """Add time metadata columns to predictions for standard data.
