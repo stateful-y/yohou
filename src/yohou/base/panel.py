@@ -1,6 +1,5 @@
 """Panel (multi-series) forecaster mixin for type-safe operations."""
 
-from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -54,9 +53,14 @@ class BasePanelForecaster:
     local_X_forecast_schema_: dict[str, pl.DataType] | None
     shared_X_forecast_schema_: dict[str, pl.DataType] | None
     observation_horizon: int
-    _memory_rows: Callable[[int], int]
     observed_time_: dict[str, datetime]
     interval_: str
+
+    if TYPE_CHECKING:
+
+        def _memory_rows(self, n_available: int) -> int:
+            """Return the number of rows a memory update keeps."""
+            ...
 
     def _set_input_attributes_panel(
         self,

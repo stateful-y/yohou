@@ -1,6 +1,5 @@
 """Standard (non-panel) forecaster mixin for type-safe operations."""
 
-from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -51,9 +50,14 @@ class BaseStandardForecaster:
     # (e.g. ColumnForecaster) may aggregate shared schemas from panel children.
     shared_X_actual_schema_: dict[str, pl.DataType] | None
     observation_horizon: int
-    _memory_rows: Callable[[int], int]
     observed_time_: datetime
     interval_: str
+
+    if TYPE_CHECKING:
+
+        def _memory_rows(self, n_available: int) -> int:
+            """Return the number of rows a memory update keeps."""
+            ...
 
     def _set_input_attributes_standard(self, y: pl.DataFrame, X_actual: pl.DataFrame | None) -> None:
         """Set input attributes for standard (non-panel) data.
