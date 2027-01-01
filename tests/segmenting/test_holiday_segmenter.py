@@ -73,6 +73,14 @@ class TestLabels:
         labels = HolidaySegmenter(holidays=holidays).compute_labels(hourly_christmas_week)
         assert labels.drop_nulls().len() == 24
 
+    @pytest.mark.parametrize("time_zone", [None, "Europe/Paris"])
+    def test_timezone_aware_holiday_dates_used_as_written(self, time_zone):
+        """Midnight on 2024-01-01 in Paris means 1 January, although it is 31 December in UTC."""
+        holidays = pl.DataFrame({"date": pl.Series([datetime(2024, 1, 1)]).dt.replace_time_zone("Europe/Paris")})
+        times = pl.Series("time", [datetime(2023, 12, 31, 12), datetime(2024, 1, 1, 12)]).dt.replace_time_zone("UTC")
+        labels = HolidaySegmenter(holidays=holidays, time_zone=time_zone).compute_labels(times)
+        assert labels.to_list() == [None, True]
+
     def test_other_columns_ignored(self, hourly_christmas_week):
         """A holiday name column does not change the labels."""
         holidays = pl.DataFrame({"date": [date(2024, 12, 25)], "name": ["Christmas"]})

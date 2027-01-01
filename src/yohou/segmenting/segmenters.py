@@ -444,10 +444,12 @@ class HolidaySegmenter(BaseSegmenter):
     ----------
     holidays : pl.DataFrame or None, default=None
         Holiday table with a ``"date"`` column of dtype ``Date`` or ``Datetime``.
-        Required when labels are computed.
+        Required when labels are computed. The dates are used as written in the
+        table and are never converted.
     time_zone : str or None, default=None
         IANA zone in which the date is read, so a timestamp is matched by its local
-        date. The timestamps must then be timezone-aware ``Datetime`` values.
+        date. The timestamps must then be timezone-aware ``Datetime`` values. It
+        applies to the timestamps only, not to ``holidays``.
 
     Notes
     -----
@@ -494,7 +496,8 @@ class HolidaySegmenter(BaseSegmenter):
         date_dtype = self.holidays["date"].dtype
         if not isinstance(date_dtype, pl.Date | pl.Datetime):
             raise ValueError(f"holidays 'date' column must be Date or Datetime type, got {date_dtype}")
-        return self.holidays["date"].cast(pl.Date)
+        # dt.date() keeps the date shown; casting a timezone-aware column reads it in UTC.
+        return self.holidays["date"].dt.date()
 
     def _check_key(self, time: pl.Series) -> None:
         """Reject keys that carry no date, or no source zone when one is needed."""
